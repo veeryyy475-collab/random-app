@@ -91,7 +91,7 @@ jobs:
               protected void onCreate(Bundle b) {
                   super.onCreate(b);
                   Button btn = new Button(this);
-                  btn.setText("Разрешить показ поверх других приложений");
+                  btn.setText("Разрешить показ поверх других приложений\nAllow display over other apps");
                   btn.setOnClickListener(v -> startActivity(new Intent(
                           Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                           Uri.parse("package:" + getPackageName()))));
@@ -128,7 +128,8 @@ jobs:
               private ImageView circle;
               private LinearLayout menu;
               private WindowManager.LayoutParams circleP, menuP;
-              private TextView lengthLabel, result;
+              private TextView lengthLabel, result, title, lang, make, copy;
+              private boolean en;
               private SeekBar seek;
               private final TextView[] tabs = new TextView[3];
               private final int[] len = {6, 6, 6};
@@ -139,6 +140,7 @@ jobs:
               @Override
               public void onCreate() {
                   super.onCreate();
+                  en = getSharedPreferences("s", MODE_PRIVATE).getBoolean("en", false);
                   NotificationChannel ch = new NotificationChannel("r", "Рандом",
                           NotificationManager.IMPORTANCE_LOW);
                   getSystemService(NotificationManager.class).createNotificationChannel(ch);
@@ -240,9 +242,16 @@ jobs:
                   menu.setPadding(dp(12), dp(8), dp(12), dp(4));
 
                   LinearLayout header = new LinearLayout(this);
-                  TextView title = text("Рандом", 18, Color.WHITE);
+                  title = text("", 18, Color.WHITE);
                   title.setGravity(Gravity.START);
                   header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+                  lang = text("", 14, Color.WHITE);
+                  lang.setOnClickListener(v -> {
+                      en = !en;
+                      getSharedPreferences("s", MODE_PRIVATE).edit().putBoolean("en", en).apply();
+                      applyLanguage();
+                  });
+                  header.addView(lang, new LinearLayout.LayoutParams(dp(48), -2));
                   TextView hide = text("—", 18, Color.WHITE);
                   hide.setOnClickListener(v -> closeMenu());
                   header.addView(hide, new LinearLayout.LayoutParams(dp(44), -2));
@@ -253,10 +262,9 @@ jobs:
                   menu.addView(header);
 
                   LinearLayout row = new LinearLayout(this);
-                  String[] names = {"Имена", "Цифры", "Текст"};
                   for (int i = 0; i < 3; i++) {
                       final int m = i;
-                      tabs[i] = text(names[i], 14, Color.WHITE);
+                      tabs[i] = text("", 14, Color.WHITE);
                       tabs[i].setOnClickListener(v -> setMode(m));
                       row.addView(tabs[i], weight());
                   }
@@ -276,21 +284,21 @@ jobs:
                   menu.addView(seek);
 
                   ScrollView scroll = new ScrollView(this);
-                  result = text("Нажмите «Создать»", 20, Color.WHITE);
+                  result = text("", 20, Color.WHITE);
                   scroll.addView(result);
                   menu.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
                   LinearLayout buttons = new LinearLayout(this);
-                  TextView make = text("Создать", 15, Color.BLACK);
+                  make = text("", 15, Color.BLACK);
                   make.setBackground(box(Color.WHITE, 12));
                   make.setOnClickListener(v -> result.setText(generate()));
                   buttons.addView(make, weight());
-                  TextView copy = text("Копировать", 15, Color.WHITE);
+                  copy = text("", 15, Color.WHITE);
                   copy.setBackground(box(Color.parseColor("#333333"), 12));
                   copy.setOnClickListener(v -> {
                       ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                               .setPrimaryClip(ClipData.newPlainText("random", result.getText()));
-                      Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+                      Toast.makeText(this, tr("Скопировано", "Copied"), Toast.LENGTH_SHORT).show();
                   });
                   buttons.addView(copy, weight());
                   menu.addView(buttons);
@@ -318,7 +326,22 @@ jobs:
                   });
                   menu.addView(resize, new LinearLayout.LayoutParams(-1, -2));
 
-                  setMode(0);
+                  applyLanguage();
+              }
+
+              private String tr(String ru, String english) {
+                  return en ? english : ru;
+              }
+
+              private void applyLanguage() {
+                  title.setText(tr("Рандом", "Random"));
+                  lang.setText(en ? "RU" : "EN");
+                  tabs[0].setText(tr("Имена", "Names"));
+                  tabs[1].setText(tr("Цифры", "Digits"));
+                  tabs[2].setText(tr("Текст", "Text"));
+                  make.setText(tr("Создать", "Generate"));
+                  copy.setText(tr("Копировать", "Copy"));
+                  setMode(mode);
               }
 
               private void setMode(int m) {
@@ -330,11 +353,11 @@ jobs:
                   seek.setMax((m == 2 ? 20 : 50) - 1);
                   seek.setProgress(len[m] - 1);
                   showLength();
-                  result.setText("Нажмите «Создать»");
+                  result.setText(tr("Нажмите «Создать»", "Tap “Generate”"));
               }
 
               private void showLength() {
-                  lengthLabel.setText((mode == 2 ? "Слов: " : "Символов: ") + len[mode]);
+                  lengthLabel.setText((mode == 2 ? tr("Слов: ", "Words: ") : tr("Символов: ", "Characters: ")) + len[mode]);
               }
 
               private String pick(String[] a) {
@@ -342,7 +365,7 @@ jobs:
               }
 
               private String word(int n) {
-                  String cons = "бвгдзклмнпрстфх", vow = "аеиоуя";
+                  String cons = tr("бвгдзклмнпрстфх", "bcdfghklmnprstv"), vow = tr("аеиоуя", "aeiou");
                   StringBuilder s = new StringBuilder();
                   boolean vowel = rnd.nextBoolean();
                   for (int i = 0; i < n; i++) {
@@ -372,10 +395,16 @@ jobs:
                   String[] who = {"кот", "игрок", "робот", "пират", "учёный", "пёс", "рыцарь", "турист"};
                   String[] does = {"находит", "видит", "рисует", "ищет", "несёт", "бросает", "прячет", "берёт"};
                   String[] what = {"ключ", "камень", "мяч", "телефон", "сундук", "билет", "фонарь", "рюкзак"};
+                  if (en) {
+                      adj = new String[]{"fast", "old", "new", "quiet", "strange", "bright", "brave", "big"};
+                      who = new String[]{"cats", "players", "robots", "pirates", "scientists", "dogs", "knights", "tourists"};
+                      does = new String[]{"find", "see", "draw", "seek", "carry", "throw", "hide", "take"};
+                      what = new String[]{"keys", "stones", "balls", "phones", "chests", "tickets", "lamps", "bags"};
+                  }
                   String[][] pattern = {adj, who, does, adj, what};
                   StringBuilder s = new StringBuilder();
                   for (int i = 0; i < n; i++) {
-                      if (i > 0) s.append(i % 5 == 0 ? ", а " : " ");
+                      if (i > 0) s.append(i % 5 == 0 ? ", " : " ");
                       s.append(pick(pattern[i % 5]));
                   }
                   s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
