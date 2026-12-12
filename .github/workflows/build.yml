@@ -1,0 +1,400 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/com/random/gen app/src/main/res/drawable
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "Random"
+          include ':app'
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.random.gen'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.random.gen'
+                  minSdk 26
+                  targetSdk 33
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <application android:label="Рандом" android:icon="@drawable/logo">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:theme="@android:style/Theme.Material.NoActionBar">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".OverlayService" android:exported="false"/>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/drawable/logo.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="56dp" android:height="56dp"
+              android:viewportWidth="56" android:viewportHeight="56">
+              <path android:fillColor="#111111" android:pathData="M28,1a27,27 0,1 0,0.1 0z"/>
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:fillColor="#00000000"
+                  android:pathData="M20,16h16a4,4 0,0 1,4 4v16a4,4 0,0 1,-4 4h-16a4,4 0,0 1,-4 -4v-16a4,4 0,0 1,4 -4z"/>
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M22,19.5a2.5,2.5 0,1 0,0.1 0z M28,25.5a2.5,2.5 0,1 0,0.1 0z M34,31.5a2.5,2.5 0,1 0,0.1 0z"/>
+          </vector>
+          EOF
+
+          cat > app/src/main/java/com/random/gen/MainActivity.java <<'EOF'
+          package com.random.gen;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.widget.Button;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  Button btn = new Button(this);
+                  btn.setText("Разрешить показ поверх других приложений");
+                  btn.setOnClickListener(v -> startActivity(new Intent(
+                          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                          Uri.parse("package:" + getPackageName()))));
+                  setContentView(btn);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (Settings.canDrawOverlays(this)) {
+                      startForegroundService(new Intent(this, OverlayService.class));
+                      finish();
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/random/gen/OverlayService.java <<'EOF'
+          package com.random.gen;
+
+          import android.app.*;
+          import android.content.*;
+          import android.graphics.Color;
+          import android.graphics.PixelFormat;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.IBinder;
+          import android.view.*;
+          import android.widget.*;
+          import java.util.Random;
+
+          public class OverlayService extends Service {
+              private final Random rnd = new Random();
+              private WindowManager wm;
+              private ImageView circle;
+              private LinearLayout menu;
+              private WindowManager.LayoutParams circleP, menuP;
+              private TextView lengthLabel, result;
+              private SeekBar seek;
+              private final TextView[] tabs = new TextView[3];
+              private final int[] len = {6, 6, 6};
+              private int mode = 0;
+
+              @Override public IBinder onBind(Intent i) { return null; }
+
+              @Override
+              public void onCreate() {
+                  super.onCreate();
+                  NotificationChannel ch = new NotificationChannel("r", "Рандом",
+                          NotificationManager.IMPORTANCE_LOW);
+                  getSystemService(NotificationManager.class).createNotificationChannel(ch);
+                  startForeground(1, new Notification.Builder(this, "r")
+                          .setContentTitle("Рандом работает")
+                          .setSmallIcon(R.drawable.logo).build());
+
+                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  circleP = params(dp(56), dp(56), dp(16), dp(200));
+                  menuP = params(dp(300), dp(420), dp(30), dp(120));
+
+                  circle = new ImageView(this);
+                  circle.setImageResource(R.drawable.logo);
+                  drag(circle, circle, circleP, this::openMenu);
+                  buildMenu();
+                  wm.addView(circle, circleP);
+              }
+
+              private int dp(int v) {
+                  return (int) (v * getResources().getDisplayMetrics().density);
+              }
+
+              private WindowManager.LayoutParams params(int w, int h, int x, int y) {
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
+                          WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                          PixelFormat.TRANSLUCENT);
+                  p.gravity = Gravity.TOP | Gravity.START;
+                  p.x = x;
+                  p.y = y;
+                  return p;
+              }
+
+              private void drag(View handle, View window, WindowManager.LayoutParams p, Runnable click) {
+                  handle.setOnTouchListener(new View.OnTouchListener() {
+                      float startX, startY;
+                      int x, y;
+                      boolean moved;
+                      @Override public boolean onTouch(View v, MotionEvent e) {
+                          float dx = e.getRawX() - startX, dy = e.getRawY() - startY;
+                          switch (e.getAction()) {
+                              case MotionEvent.ACTION_DOWN:
+                                  startX = e.getRawX(); startY = e.getRawY();
+                                  x = p.x; y = p.y; moved = false;
+                                  break;
+                              case MotionEvent.ACTION_MOVE:
+                                  if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
+                                  if (moved) {
+                                      p.x = x + (int) dx; p.y = y + (int) dy;
+                                      wm.updateViewLayout(window, p);
+                                  }
+                                  break;
+                              case MotionEvent.ACTION_UP:
+                                  if (!moved && click != null) click.run();
+                                  break;
+                          }
+                          return true;
+                      }
+                  });
+              }
+
+              private void openMenu() {
+                  wm.removeView(circle);
+                  wm.addView(menu, menuP);
+              }
+
+              private void closeMenu() {
+                  wm.removeView(menu);
+                  wm.addView(circle, circleP);
+              }
+
+              private GradientDrawable box(int color, int radius) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(color);
+                  g.setCornerRadius(dp(radius));
+                  return g;
+              }
+
+              private TextView text(String s, int size, int color) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setTextColor(color);
+                  t.setGravity(Gravity.CENTER);
+                  t.setPadding(dp(8), dp(8), dp(8), dp(8));
+                  return t;
+              }
+
+              private LinearLayout.LayoutParams weight() {
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+                  p.setMargins(dp(3), dp(3), dp(3), dp(3));
+                  return p;
+              }
+
+              private void buildMenu() {
+                  menu = new LinearLayout(this);
+                  menu.setOrientation(LinearLayout.VERTICAL);
+                  menu.setBackground(box(Color.parseColor("#F2111111"), 18));
+                  menu.setPadding(dp(12), dp(8), dp(12), dp(4));
+
+                  LinearLayout header = new LinearLayout(this);
+                  TextView title = text("Рандом", 18, Color.WHITE);
+                  title.setGravity(Gravity.START);
+                  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+                  TextView hide = text("—", 18, Color.WHITE);
+                  hide.setOnClickListener(v -> closeMenu());
+                  header.addView(hide, new LinearLayout.LayoutParams(dp(44), -2));
+                  TextView exit = text("✕", 18, Color.WHITE);
+                  exit.setOnClickListener(v -> stopSelf());
+                  header.addView(exit, new LinearLayout.LayoutParams(dp(44), -2));
+                  drag(title, menu, menuP, null);
+                  menu.addView(header);
+
+                  LinearLayout row = new LinearLayout(this);
+                  String[] names = {"Имена", "Цифры", "Текст"};
+                  for (int i = 0; i < 3; i++) {
+                      final int m = i;
+                      tabs[i] = text(names[i], 14, Color.WHITE);
+                      tabs[i].setOnClickListener(v -> setMode(m));
+                      row.addView(tabs[i], weight());
+                  }
+                  menu.addView(row);
+
+                  lengthLabel = text("", 13, Color.LTGRAY);
+                  menu.addView(lengthLabel);
+
+                  seek = new SeekBar(this);
+                  seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
+                          if (user) { len[mode] = p + 1; showLength(); }
+                      }
+                      @Override public void onStartTrackingTouch(SeekBar s) {}
+                      @Override public void onStopTrackingTouch(SeekBar s) {}
+                  });
+                  menu.addView(seek);
+
+                  ScrollView scroll = new ScrollView(this);
+                  result = text("Нажмите «Создать»", 20, Color.WHITE);
+                  scroll.addView(result);
+                  menu.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+                  LinearLayout buttons = new LinearLayout(this);
+                  TextView make = text("Создать", 15, Color.BLACK);
+                  make.setBackground(box(Color.WHITE, 12));
+                  make.setOnClickListener(v -> result.setText(generate()));
+                  buttons.addView(make, weight());
+                  TextView copy = text("Копировать", 15, Color.WHITE);
+                  copy.setBackground(box(Color.parseColor("#333333"), 12));
+                  copy.setOnClickListener(v -> {
+                      ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                              .setPrimaryClip(ClipData.newPlainText("random", result.getText()));
+                      Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
+                  });
+                  buttons.addView(copy, weight());
+                  menu.addView(buttons);
+
+                  TextView resize = text("◢", 18, Color.GRAY);
+                  resize.setGravity(Gravity.END);
+                  resize.setOnTouchListener(new View.OnTouchListener() {
+                      float startX, startY;
+                      int w, h;
+                      @Override public boolean onTouch(View v, MotionEvent e) {
+                          if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                              startX = e.getRawX(); startY = e.getRawY();
+                              w = menuP.width; h = menuP.height;
+                          } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                              int maxW = getResources().getDisplayMetrics().widthPixels;
+                              int maxH = getResources().getDisplayMetrics().heightPixels;
+                              menuP.width = Math.max(dp(230),
+                                      Math.min(maxW, w + (int) (e.getRawX() - startX)));
+                              menuP.height = Math.max(dp(320),
+                                      Math.min(maxH, h + (int) (e.getRawY() - startY)));
+                              wm.updateViewLayout(menu, menuP);
+                          }
+                          return true;
+                      }
+                  });
+                  menu.addView(resize, new LinearLayout.LayoutParams(-1, -2));
+
+                  setMode(0);
+              }
+
+              private void setMode(int m) {
+                  mode = m;
+                  for (int i = 0; i < 3; i++) {
+                      tabs[i].setBackground(box(Color.parseColor(i == m ? "#FFFFFF" : "#222222"), 10));
+                      tabs[i].setTextColor(i == m ? Color.BLACK : Color.WHITE);
+                  }
+                  seek.setMax((m == 2 ? 20 : 50) - 1);
+                  seek.setProgress(len[m] - 1);
+                  showLength();
+                  result.setText("Нажмите «Создать»");
+              }
+
+              private void showLength() {
+                  lengthLabel.setText((mode == 2 ? "Слов: " : "Символов: ") + len[mode]);
+              }
+
+              private String pick(String[] a) {
+                  return a[rnd.nextInt(a.length)];
+              }
+
+              private String word(int n) {
+                  String cons = "бвгдзклмнпрстфх", vow = "аеиоуя";
+                  StringBuilder s = new StringBuilder();
+                  boolean vowel = rnd.nextBoolean();
+                  for (int i = 0; i < n; i++) {
+                      String src = vowel ? vow : cons;
+                      s.append(src.charAt(rnd.nextInt(src.length())));
+                      vowel = !vowel;
+                  }
+                  if (n > 0) s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
+                  return s.toString();
+              }
+
+              private String generate() {
+                  int n = len[mode];
+                  if (mode == 0) {
+                      if (n < 9) return word(n);
+                      int first = n / 2;
+                      return word(first) + " " + word(n - first - 1);
+                  }
+                  if (mode == 1) {
+                      StringBuilder s = new StringBuilder();
+                      for (int i = 0; i < n; i++) {
+                          s.append(i == 0 && n > 1 ? 1 + rnd.nextInt(9) : rnd.nextInt(10));
+                      }
+                      return s.toString();
+                  }
+                  String[] adj = {"быстрый", "старый", "новый", "тихий", "странный", "яркий", "смелый", "большой"};
+                  String[] who = {"кот", "игрок", "робот", "пират", "учёный", "пёс", "рыцарь", "турист"};
+                  String[] does = {"находит", "видит", "рисует", "ищет", "несёт", "бросает", "прячет", "берёт"};
+                  String[] what = {"ключ", "камень", "мяч", "телефон", "сундук", "билет", "фонарь", "рюкзак"};
+                  String[][] pattern = {adj, who, does, adj, what};
+                  StringBuilder s = new StringBuilder();
+                  for (int i = 0; i < n; i++) {
+                      if (i > 0) s.append(i % 5 == 0 ? ", а " : " ");
+                      s.append(pick(pattern[i % 5]));
+                  }
+                  s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
+                  return s.append('.').toString();
+              }
+
+              @Override
+              public void onDestroy() {
+                  if (circle.isAttachedToWindow()) wm.removeView(circle);
+                  if (menu.isAttachedToWindow()) wm.removeView(menu);
+                  super.onDestroy();
+              }
+          }
+          EOF
+
+      - name: Build
+        run: gradle :app:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: random-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
