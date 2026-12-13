@@ -1,429 +1,1329 @@
-name: Build APK
+name: Build Avto Spinner APK
+
+# Весь проект приложения лежит внутри этого файла.
+# При каждом push GitHub сам создаёт файлы, собирает APK и кладёт его в "Releases".
 
 on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
-      - name: Create project
+      - name: Create project files
         run: |
-          mkdir -p app/src/main/java/com/random/gen app/src/main/res/drawable
-
-          cat > settings.gradle <<'EOF'
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-          rootProject.name = "Random"
-          include ':app'
-          EOF
-
-          cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.5.2' }
-          android {
-              namespace 'com.random.gen'
-              compileSdk 34
-              defaultConfig {
-                  applicationId 'com.random.gen'
-                  minSdk 26
-                  targetSdk 33
-                  versionCode 1
-                  versionName '1.0'
+          mkdir -p app app/src/main app/src/main/java/com/autospinner app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 app/src/main/res/values app/src/main/res/xml
+          cat > settings.gradle <<'__EOF__'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
               }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "AutoSpinner"
+          include ':app'
+          __EOF__
+          cat > build.gradle <<'__EOF__'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          __EOF__
+          cat > gradle.properties <<'__EOF__'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          android.nonTransitiveRClass=true
+          __EOF__
+          cat > app/build.gradle <<'__EOF__'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.autospinner'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.autospinner.app"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
+                  encoding "UTF-8"
               }
           }
-          EOF
-
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          __EOF__
+          cat > app/src/main/AndroidManifest.xml <<'__EOF__'
+          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-              <application android:label="Рандом" android:icon="@drawable/logo">
-                  <activity android:name=".MainActivity" android:exported="true"
-                      android:theme="@android:style/Theme.Material.NoActionBar">
+
+              <application
+                  android:allowBackup="false"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
                       <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-                  <service android:name=".OverlayService" android:exported="false"/>
+
+                  <service
+                      android:name=".SpinnerService"
+                      android:exported="true"
+                      android:label="@string/app_name"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_service_config" />
+                  </service>
               </application>
           </manifest>
-          EOF
-
-          cat > app/src/main/res/drawable/logo.xml <<'EOF'
+          __EOF__
+          cat > app/src/main/res/xml/accessibility_service_config.xml <<'__EOF__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagDefault"
+              android:canPerformGestures="true"
+              android:canRetrieveWindowContent="false"
+              android:notificationTimeout="100"
+              android:description="@string/service_desc" />
+          __EOF__
+          cat > app/src/main/res/values/strings.xml <<'__EOF__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Авто спинер</string>
+              <string name="service_desc">Рисует пальцем круги по экрану (авто-спин) в том месте, которое ты выбрал. Ничего не читает и не отправляет.</string>
+          </resources>
+          __EOF__
+          cat > app/src/main/res/values/colors.xml <<'__EOF__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_bg">#FF283593</color>
+          </resources>
+          __EOF__
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'__EOF__'
+          <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="56dp" android:height="56dp"
-              android:viewportWidth="56" android:viewportHeight="56">
-              <path android:fillColor="#111111" android:pathData="M28,1a27,27 0,1 0,0.1 0z"/>
-              <path android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:fillColor="#00000000"
-                  android:pathData="M20,16h16a4,4 0,0 1,4 4v16a4,4 0,0 1,-4 4h-16a4,4 0,0 1,-4 -4v-16a4,4 0,0 1,4 -4z"/>
-              <path android:fillColor="#FFFFFF"
-                  android:pathData="M22,19.5a2.5,2.5 0,1 0,0.1 0z M28,25.5a2.5,2.5 0,1 0,0.1 0z M34,31.5a2.5,2.5 0,1 0,0.1 0z"/>
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeLineCap="round"
+                  android:strokeWidth="7"
+                  android:pathData="M54,32 A22,22 0 1,1 32,54" />
+              <path
+                  android:fillColor="#FFFFFFFF"
+                  android:pathData="M22,50 L42,50 L32,64 Z" />
+              <path
+                  android:fillColor="#FF4DD0E1"
+                  android:pathData="M54,49 A5,5 0 1,1 54,59 A5,5 0 1,1 54,49 Z" />
           </vector>
-          EOF
-
-          cat > app/src/main/java/com/random/gen/MainActivity.java <<'EOF'
-          package com.random.gen;
+          __EOF__
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'__EOF__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          __EOF__
+          cat > app/src/main/java/com/autospinner/MainActivity.java <<'__EOF__'
+          package com.autospinner;
 
           import android.app.Activity;
           import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
           import android.os.Bundle;
           import android.provider.Settings;
-          import android.widget.Button;
+          import android.util.TypedValue;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
 
           public class MainActivity extends Activity {
+
+              private TextView status;
+
               @Override
-              protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  Button btn = new Button(this);
-                  btn.setText("Разрешить показ поверх других приложений\nAllow display over other apps");
-                  btn.setOnClickListener(v -> startActivity(new Intent(
-                          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                          Uri.parse("package:" + getPackageName()))));
-                  setContentView(btn);
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  ScrollView scroll = new ScrollView(this);
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  int pad = dp(20);
+                  col.setPadding(pad, dp(40), pad, pad);
+                  scroll.addView(col);
+                  setContentView(scroll);
+
+                  TextView title = text("Авто спинер", 26, true);
+                  col.addView(title);
+
+                  status = text("", 16, true);
+                  status.setPadding(0, dp(8), 0, dp(12));
+                  col.addView(status);
+
+                  col.addView(button("1. Включить службу", 0xFF2E7D32, new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                      }
+                  }));
+                  col.addView(button("Пункт серый? Разрешить ограниченные настройки", 0xFF8E6B00,
+                          new View.OnClickListener() {
+                              @Override
+                              public void onClick(View v) {
+                                  Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                                  i.setData(Uri.parse("package:" + getPackageName()));
+                                  startActivity(i);
+                              }
+                          }));
+                  col.addView(button("2. Показать меню спинера", 0xFF3F51B5, new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          if (SpinnerService.instance != null) {
+                              SpinnerService.instance.showMenu();
+                              Toast.makeText(MainActivity.this, "Меню показано поверх экрана",
+                                      Toast.LENGTH_SHORT).show();
+                          } else {
+                              Toast.makeText(MainActivity.this, "Сначала включи службу (шаг 1)",
+                                      Toast.LENGTH_LONG).show();
+                          }
+                      }
+                  }));
+
+                  TextView help = text(
+                          "Как пользоваться:\n\n"
+                                  + "1. Нажми «Включить службу», найди в списке «Авто спинер» и включи.\n\n"
+                                  + "2. Если пункт серый и написано «ограничено» — нажми жёлтую кнопку, "
+                                  + "в окне приложения нажми три точки сверху справа → «Разрешить "
+                                  + "ограниченные настройки», потом снова шаг 1.\n\n"
+                                  + "3. Открой игру. Поверх неё будет меню. Нажми «Двигать круг», "
+                                  + "перетащи круг на нужный джойстик, нажми «Готово».\n\n"
+                                  + "4. Нажми СТАРТ — палец начнёт крутиться по кругу. СТОП — остановить.\n\n"
+                                  + "Меню: тяни за заголовок — двигать, за уголок ◢ — менять размер, "
+                                  + "«—» — свернуть в кружок. Кружок: короткое нажатие — открыть меню, "
+                                  + "долгое — старт/стоп.\n\n"
+                                  + "Не ставь меню поверх круга — касания попадут в меню, а не в игру.",
+                          14, false);
+                  help.setPadding(0, dp(20), 0, 0);
+                  col.addView(help);
               }
 
               @Override
               protected void onResume() {
                   super.onResume();
-                  if (Settings.canDrawOverlays(this)) {
-                      startForegroundService(new Intent(this, OverlayService.class));
-                      finish();
-                  }
-              }
-          }
-          EOF
-
-          cat > app/src/main/java/com/random/gen/OverlayService.java <<'EOF'
-          package com.random.gen;
-
-          import android.app.*;
-          import android.content.*;
-          import android.graphics.Color;
-          import android.graphics.PixelFormat;
-          import android.graphics.drawable.GradientDrawable;
-          import android.os.IBinder;
-          import android.view.*;
-          import android.widget.*;
-          import java.util.Random;
-
-          public class OverlayService extends Service {
-              private final Random rnd = new Random();
-              private WindowManager wm;
-              private ImageView circle;
-              private LinearLayout menu;
-              private WindowManager.LayoutParams circleP, menuP;
-              private TextView lengthLabel, result, title, lang, make, copy;
-              private boolean en;
-              private SeekBar seek;
-              private final TextView[] tabs = new TextView[3];
-              private final int[] len = {6, 6, 6};
-              private int mode = 0;
-
-              @Override public IBinder onBind(Intent i) { return null; }
-
-              @Override
-              public void onCreate() {
-                  super.onCreate();
-                  en = getSharedPreferences("s", MODE_PRIVATE).getBoolean("en", false);
-                  NotificationChannel ch = new NotificationChannel("r", "Рандом",
-                          NotificationManager.IMPORTANCE_LOW);
-                  getSystemService(NotificationManager.class).createNotificationChannel(ch);
-                  startForeground(1, new Notification.Builder(this, "r")
-                          .setContentTitle("Рандом работает")
-                          .setSmallIcon(R.drawable.logo).build());
-
-                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                  circleP = params(dp(56), dp(56), dp(16), dp(200));
-                  menuP = params(dp(300), dp(420), dp(30), dp(120));
-
-                  circle = new ImageView(this);
-                  circle.setImageResource(R.drawable.logo);
-                  drag(circle, circle, circleP, this::openMenu);
-                  buildMenu();
-                  wm.addView(circle, circleP);
+                  boolean on = isServiceEnabled();
+                  status.setText(on ? "Служба включена ✓" : "Служба выключена");
+                  status.setTextColor(on ? 0xFF2E7D32 : 0xFFC62828);
               }
 
-              private int dp(int v) {
-                  return (int) (v * getResources().getDisplayMetrics().density);
+              private boolean isServiceEnabled() {
+                  String s = Settings.Secure.getString(getContentResolver(),
+                          Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                  return s != null && s.contains(getPackageName() + "/");
               }
 
-              private WindowManager.LayoutParams params(int w, int h, int x, int y) {
-                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
-                          WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                          PixelFormat.TRANSLUCENT);
-                  p.gravity = Gravity.TOP | Gravity.START;
-                  p.x = x;
-                  p.y = y;
-                  return p;
+              private int dp(float v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
               }
 
-              private void drag(View handle, View window, WindowManager.LayoutParams p, Runnable click) {
-                  handle.setOnTouchListener(new View.OnTouchListener() {
-                      float startX, startY;
-                      int x, y;
-                      boolean moved;
-                      @Override public boolean onTouch(View v, MotionEvent e) {
-                          float dx = e.getRawX() - startX, dy = e.getRawY() - startY;
-                          switch (e.getAction()) {
-                              case MotionEvent.ACTION_DOWN:
-                                  startX = e.getRawX(); startY = e.getRawY();
-                                  x = p.x; y = p.y; moved = false;
-                                  break;
-                              case MotionEvent.ACTION_MOVE:
-                                  if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
-                                  if (moved) {
-                                      p.x = x + (int) dx; p.y = y + (int) dy;
-                                      wm.updateViewLayout(window, p);
-                                  }
-                                  break;
-                              case MotionEvent.ACTION_UP:
-                                  if (!moved && click != null) click.run();
-                                  break;
-                          }
-                          return true;
-                      }
-                  });
+              private TextView text(String t, int sp, boolean bold) {
+                  TextView v = new TextView(this);
+                  v.setText(t);
+                  v.setTextColor(0xFF212121);
+                  v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                  if (bold) v.setTypeface(null, Typeface.BOLD);
+                  return v;
               }
 
-              private void openMenu() {
-                  wm.removeView(circle);
-                  wm.addView(menu, menuP);
-              }
-
-              private void closeMenu() {
-                  wm.removeView(menu);
-                  wm.addView(circle, circleP);
-              }
-
-              private GradientDrawable box(int color, int radius) {
+              private TextView button(String t, int color, View.OnClickListener l) {
+                  TextView b = text(t, 16, true);
+                  b.setTextColor(Color.WHITE);
+                  b.setGravity(Gravity.CENTER);
+                  b.setPadding(dp(12), dp(14), dp(12), dp(14));
                   GradientDrawable g = new GradientDrawable();
                   g.setColor(color);
-                  g.setCornerRadius(dp(radius));
-                  return g;
+                  g.setCornerRadius(dp(12));
+                  b.setBackground(g);
+                  b.setOnClickListener(l);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                  lp.topMargin = dp(10);
+                  b.setLayoutParams(lp);
+                  return b;
+              }
+          }
+          __EOF__
+          cat > app/src/main/java/com/autospinner/SpinnerService.java <<'__EOF__'
+          package com.autospinner;
+
+          import android.accessibilityservice.AccessibilityService;
+          import android.accessibilityservice.GestureDescription;
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.content.res.ColorStateList;
+          import android.content.res.Configuration;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.graphics.PixelFormat;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.hardware.display.DisplayManager;
+          import android.os.Build;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.util.DisplayMetrics;
+          import android.util.TypedValue;
+          import android.view.Display;
+          import android.view.Gravity;
+          import android.view.MotionEvent;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.SeekBar;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.Locale;
+
+          /**
+           * Авто спинер: рисует пальцем круги в выбранном месте экрана.
+           * Меню и круг - это оверлеи самой службы спец. возможностей,
+           * поэтому отдельное разрешение "поверх других окон" не нужно.
+           */
+          public class SpinnerService extends AccessibilityService {
+
+              static SpinnerService instance;
+
+              // Базовый размер меню в dp (потом масштабируется)
+              private static final int BASE_W = 270;
+              private static final int BASE_H = 352;
+              private static final float MIN_SCALE = 0.5f;
+              private static final int RING_PAD = 14; // запас вокруг круга, dp
+
+              private WindowManager wm;
+              private SharedPreferences prefs;
+              private final Handler main = new Handler(Looper.getMainLooper());
+              private float density = 1f;
+              private int screenW, screenH;
+
+              // окна
+              private FrameLayout panelRoot;
+              private FrameLayout panelContent;
+              private WindowManager.LayoutParams panelLp;
+              private TextView bubble;
+              private WindowManager.LayoutParams bubbleLp;
+              private RingView ring;
+              private WindowManager.LayoutParams ringLp;
+              private boolean panelAdded, bubbleAdded, ringAdded;
+
+              // элементы меню
+              private TextView startBtn, speedLabel, radiusLabel, dirBtn, moveBtn, visBtn;
+              private SeekBar speedBar, radiusBar;
+
+              // настройки (сохраняются)
+              private float scale = 0.8f;
+              private float speedRps = 12f;     // оборотов в секунду
+              private int radiusDp = 20;        // радиус круга
+              private boolean clockwise = true;
+              private boolean ringVisible = true;
+              private boolean panelVisible = true;
+              private float posFx = 0.35f, posFy = 0.05f;    // левый верхний угол меню/кнопки
+              private float ringFx = 0.17f, ringFy = 0.70f;  // центр круга
+
+              // состояние вращения
+              private boolean ringEditing = false;
+              private boolean spinning = false;       // пользователь хочет вращение
+              private boolean gestureActive = false;  // палец сейчас "прижат"
+              private boolean lifting = false;        // отправлен последний штрих (отпускание)
+              private boolean restartAfterLift = false;
+              private float curCx, curCy;             // центр круга в координатах экрана
+              private float endX, endY;               // где сейчас палец
+
+              // ---------------------------------------------------------------- жизненный цикл
+
+              @Override
+              protected void onServiceConnected() {
+                  super.onServiceConnected();
+                  instance = this;
+                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  prefs = getSharedPreferences("spinner", MODE_PRIVATE);
+                  density = getResources().getDisplayMetrics().density;
+                  loadPrefs();
+                  readScreen();
+                  buildAll();
               }
 
-              private TextView text(String s, int size, int color) {
-                  TextView t = new TextView(this);
-                  t.setText(s);
-                  t.setTextSize(size);
-                  t.setTextColor(color);
-                  t.setGravity(Gravity.CENTER);
-                  t.setPadding(dp(8), dp(8), dp(8), dp(8));
-                  return t;
+              @Override
+              public void onAccessibilityEvent(AccessibilityEvent event) {
               }
 
-              private LinearLayout.LayoutParams weight() {
-                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-                  p.setMargins(dp(3), dp(3), dp(3), dp(3));
-                  return p;
+              @Override
+              public void onInterrupt() {
+                  stopSpin();
               }
 
-              private void buildMenu() {
-                  menu = new LinearLayout(this);
-                  menu.setOrientation(LinearLayout.VERTICAL);
-                  menu.setBackground(box(Color.parseColor("#F2111111"), 18));
-                  menu.setPadding(dp(12), dp(8), dp(12), dp(4));
-
-                  LinearLayout header = new LinearLayout(this);
-                  title = text("", 18, Color.WHITE);
-                  title.setGravity(Gravity.START);
-                  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-                  lang = text("", 14, Color.WHITE);
-                  lang.setOnClickListener(v -> {
-                      en = !en;
-                      getSharedPreferences("s", MODE_PRIVATE).edit().putBoolean("en", en).apply();
-                      applyLanguage();
-                  });
-                  header.addView(lang, new LinearLayout.LayoutParams(dp(48), -2));
-                  TextView hide = text("—", 18, Color.WHITE);
-                  hide.setOnClickListener(v -> closeMenu());
-                  header.addView(hide, new LinearLayout.LayoutParams(dp(44), -2));
-                  TextView exit = text("✕", 18, Color.WHITE);
-                  exit.setOnClickListener(v -> stopSelf());
-                  header.addView(exit, new LinearLayout.LayoutParams(dp(44), -2));
-                  drag(title, menu, menuP, null);
-                  menu.addView(header);
-
-                  LinearLayout row = new LinearLayout(this);
-                  for (int i = 0; i < 3; i++) {
-                      final int m = i;
-                      tabs[i] = text("", 14, Color.WHITE);
-                      tabs[i].setOnClickListener(v -> setMode(m));
-                      row.addView(tabs[i], weight());
-                  }
-                  menu.addView(row);
-
-                  lengthLabel = text("", 13, Color.LTGRAY);
-                  menu.addView(lengthLabel);
-
-                  seek = new SeekBar(this);
-                  seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                      @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                          if (user) { len[mode] = p + 1; showLength(); }
-                      }
-                      @Override public void onStartTrackingTouch(SeekBar s) {}
-                      @Override public void onStopTrackingTouch(SeekBar s) {}
-                  });
-                  menu.addView(seek);
-
-                  ScrollView scroll = new ScrollView(this);
-                  result = text("", 20, Color.WHITE);
-                  scroll.addView(result);
-                  menu.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-                  LinearLayout buttons = new LinearLayout(this);
-                  make = text("", 15, Color.BLACK);
-                  make.setBackground(box(Color.WHITE, 12));
-                  make.setOnClickListener(v -> result.setText(generate()));
-                  buttons.addView(make, weight());
-                  copy = text("", 15, Color.WHITE);
-                  copy.setBackground(box(Color.parseColor("#333333"), 12));
-                  copy.setOnClickListener(v -> {
-                      ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                              .setPrimaryClip(ClipData.newPlainText("random", result.getText()));
-                      Toast.makeText(this, tr("Скопировано", "Copied"), Toast.LENGTH_SHORT).show();
-                  });
-                  buttons.addView(copy, weight());
-                  menu.addView(buttons);
-
-                  TextView resize = text("◢", 18, Color.GRAY);
-                  resize.setGravity(Gravity.END);
-                  resize.setOnTouchListener(new View.OnTouchListener() {
-                      float startX, startY;
-                      int w, h;
-                      @Override public boolean onTouch(View v, MotionEvent e) {
-                          if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                              startX = e.getRawX(); startY = e.getRawY();
-                              w = menuP.width; h = menuP.height;
-                          } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
-                              int maxW = getResources().getDisplayMetrics().widthPixels;
-                              int maxH = getResources().getDisplayMetrics().heightPixels;
-                              menuP.width = Math.max(dp(230),
-                                      Math.min(maxW, w + (int) (e.getRawX() - startX)));
-                              menuP.height = Math.max(dp(320),
-                                      Math.min(maxH, h + (int) (e.getRawY() - startY)));
-                              wm.updateViewLayout(menu, menuP);
-                          }
-                          return true;
-                      }
-                  });
-                  menu.addView(resize, new LinearLayout.LayoutParams(-1, -2));
-
-                  applyLanguage();
-              }
-
-              private String tr(String ru, String english) {
-                  return en ? english : ru;
-              }
-
-              private void applyLanguage() {
-                  title.setText(tr("Рандом", "Random"));
-                  lang.setText(en ? "RU" : "EN");
-                  tabs[0].setText(tr("Имена", "Names"));
-                  tabs[1].setText(tr("Цифры", "Digits"));
-                  tabs[2].setText(tr("Текст", "Text"));
-                  make.setText(tr("Создать", "Generate"));
-                  copy.setText(tr("Копировать", "Copy"));
-                  setMode(mode);
-              }
-
-              private void setMode(int m) {
-                  mode = m;
-                  for (int i = 0; i < 3; i++) {
-                      tabs[i].setBackground(box(Color.parseColor(i == m ? "#FFFFFF" : "#222222"), 10));
-                      tabs[i].setTextColor(i == m ? Color.BLACK : Color.WHITE);
-                  }
-                  seek.setMax((m == 2 ? 20 : 50) - 1);
-                  seek.setProgress(len[m] - 1);
-                  showLength();
-                  result.setText(tr("Нажмите «Создать»", "Tap “Generate”"));
-              }
-
-              private void showLength() {
-                  lengthLabel.setText((mode == 2 ? tr("Слов: ", "Words: ") : tr("Символов: ", "Characters: ")) + len[mode]);
-              }
-
-              private String pick(String[] a) {
-                  return a[rnd.nextInt(a.length)];
-              }
-
-              private String word(int n) {
-                  String cons = tr("бвгдзклмнпрстфх", "bcdfghklmnprstv"), vow = tr("аеиоуя", "aeiou");
-                  StringBuilder s = new StringBuilder();
-                  boolean vowel = rnd.nextBoolean();
-                  for (int i = 0; i < n; i++) {
-                      String src = vowel ? vow : cons;
-                      s.append(src.charAt(rnd.nextInt(src.length())));
-                      vowel = !vowel;
-                  }
-                  if (n > 0) s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
-                  return s.toString();
-              }
-
-              private String generate() {
-                  int n = len[mode];
-                  if (mode == 0) {
-                      if (n < 9) return word(n);
-                      int first = n / 2;
-                      return word(first) + " " + word(n - first - 1);
-                  }
-                  if (mode == 1) {
-                      StringBuilder s = new StringBuilder();
-                      for (int i = 0; i < n; i++) {
-                          s.append(i == 0 && n > 1 ? 1 + rnd.nextInt(9) : rnd.nextInt(10));
-                      }
-                      return s.toString();
-                  }
-                  String[] adj = {"быстрый", "старый", "новый", "тихий", "странный", "яркий", "смелый", "большой"};
-                  String[] who = {"кот", "игрок", "робот", "пират", "учёный", "пёс", "рыцарь", "турист"};
-                  String[] does = {"находит", "видит", "рисует", "ищет", "несёт", "бросает", "прячет", "берёт"};
-                  String[] what = {"ключ", "камень", "мяч", "телефон", "сундук", "билет", "фонарь", "рюкзак"};
-                  if (en) {
-                      adj = new String[]{"fast", "old", "new", "quiet", "strange", "bright", "brave", "big"};
-                      who = new String[]{"cats", "players", "robots", "pirates", "scientists", "dogs", "knights", "tourists"};
-                      does = new String[]{"find", "see", "draw", "seek", "carry", "throw", "hide", "take"};
-                      what = new String[]{"keys", "stones", "balls", "phones", "chests", "tickets", "lamps", "bags"};
-                  }
-                  String[][] pattern = {adj, who, does, adj, what};
-                  StringBuilder s = new StringBuilder();
-                  for (int i = 0; i < n; i++) {
-                      if (i > 0) s.append(i % 5 == 0 ? ", " : " ");
-                      s.append(pick(pattern[i % 5]));
-                  }
-                  s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
-                  return s.append('.').toString();
+              @Override
+              public boolean onUnbind(android.content.Intent intent) {
+                  destroyAll();
+                  instance = null;
+                  return super.onUnbind(intent);
               }
 
               @Override
               public void onDestroy() {
-                  if (circle.isAttachedToWindow()) wm.removeView(circle);
-                  if (menu.isAttachedToWindow()) wm.removeView(menu);
+                  destroyAll();
+                  instance = null;
                   super.onDestroy();
               }
+
+              @Override
+              public void onConfigurationChanged(Configuration newConfig) {
+                  super.onConfigurationChanged(newConfig);
+                  if (wm == null || panelRoot == null) return;
+                  stopSpin();
+                  readScreen();
+                  applyPositions();
+                  main.postDelayed(new Runnable() {
+                      @Override
+                      public void run() {
+                          if (wm == null || panelRoot == null) return;
+                          readScreen();
+                          applyPositions();
+                      }
+                  }, 400);
+              }
+
+              /** Вызывается из MainActivity. */
+              void showMenu() {
+                  if (wm == null) return;
+                  showPanel();
+              }
+
+              // ---------------------------------------------------------------- настройки
+
+              private void loadPrefs() {
+                  scale = prefs.getFloat("scale", 0.8f);
+                  speedRps = prefs.getFloat("speed", 12f);
+                  radiusDp = prefs.getInt("radius", 20);
+                  clockwise = prefs.getBoolean("cw", true);
+                  ringVisible = prefs.getBoolean("ringVis", true);
+                  panelVisible = prefs.getBoolean("panelVis", true);
+                  posFx = prefs.getFloat("posFx", 0.35f);
+                  posFy = prefs.getFloat("posFy", 0.05f);
+                  ringFx = prefs.getFloat("ringFx", 0.17f);
+                  ringFy = prefs.getFloat("ringFy", 0.70f);
+                  if (speedRps < 1f) speedRps = 1f;
+                  if (speedRps > 30f) speedRps = 30f;
+                  if (radiusDp < 3) radiusDp = 3;
+                  if (radiusDp > 160) radiusDp = 160;
+              }
+
+              private void savePrefs() {
+                  prefs.edit()
+                          .putFloat("scale", scale)
+                          .putFloat("speed", speedRps)
+                          .putInt("radius", radiusDp)
+                          .putBoolean("cw", clockwise)
+                          .putBoolean("ringVis", ringVisible)
+                          .putBoolean("panelVis", panelVisible)
+                          .putFloat("posFx", posFx)
+                          .putFloat("posFy", posFy)
+                          .putFloat("ringFx", ringFx)
+                          .putFloat("ringFy", ringFy)
+                          .apply();
+              }
+
+              // ---------------------------------------------------------------- вспомогательное
+
+              private int dp(float v) {
+                  return Math.round(v * density);
+              }
+
+              @SuppressWarnings("deprecation")
+              private void readScreen() {
+                  DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+                  Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
+                  DisplayMetrics m = new DisplayMetrics();
+                  d.getRealMetrics(m);
+                  screenW = m.widthPixels;
+                  screenH = m.heightPixels;
+              }
+
+              private WindowManager.LayoutParams newLp(int w, int h, boolean touchable) {
+                  int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                          | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                          | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                          | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+                  if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                  WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                          w, h,
+                          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                          flags,
+                          PixelFormat.TRANSLUCENT);
+                  lp.gravity = Gravity.TOP | Gravity.START;
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      lp.layoutInDisplayCutoutMode =
+                              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                  } else if (Build.VERSION.SDK_INT >= 28) {
+                      lp.layoutInDisplayCutoutMode =
+                              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  }
+                  return lp;
+              }
+
+              private void clampLp(WindowManager.LayoutParams lp) {
+                  int maxX = Math.max(0, screenW - lp.width);
+                  int maxY = Math.max(0, screenH - lp.height);
+                  lp.x = Math.max(0, Math.min(lp.x, maxX));
+                  lp.y = Math.max(0, Math.min(lp.y, maxY));
+              }
+
+              private float maxScale() {
+                  float m = Math.min((float) screenW / dp(BASE_W), (float) screenH / dp(BASE_H));
+                  return Math.max(MIN_SCALE, Math.min(2.0f, m));
+              }
+
+              private void clampScale() {
+                  scale = Math.max(MIN_SCALE, Math.min(scale, maxScale()));
+              }
+
+              private int ringSizePx() {
+                  return dp(2 * (radiusDp + RING_PAD));
+              }
+
+              private void updateWin(View v, WindowManager.LayoutParams lp) {
+                  try {
+                      wm.updateViewLayout(v, lp);
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              private void addWin(View v, WindowManager.LayoutParams lp) {
+                  try {
+                      wm.addView(v, lp);
+                  } catch (Exception e) {
+                      Toast.makeText(this, "Не удалось показать окно: " + e.getMessage(),
+                              Toast.LENGTH_LONG).show();
+                  }
+              }
+
+              private void removeWin(View v) {
+                  try {
+                      wm.removeView(v);
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              private GradientDrawable roundBg(int color, int radiusDp, int strokeColor) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(color);
+                  g.setCornerRadius(dp(radiusDp));
+                  if (strokeColor != 0) g.setStroke(dp(1), strokeColor);
+                  return g;
+              }
+
+              private void setBg(View v, int color, int radiusDp) {
+                  v.setBackground(roundBg(color, radiusDp, 0));
+              }
+
+              private TextView btn(String text, int color) {
+                  TextView t = new TextView(this);
+                  t.setText(text);
+                  t.setTextColor(Color.WHITE);
+                  t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                  t.setTypeface(null, Typeface.BOLD);
+                  t.setGravity(Gravity.CENTER);
+                  t.setSingleLine(true);
+                  setBg(t, color, 10);
+                  return t;
+              }
+
+              private TextView label(String text) {
+                  TextView t = new TextView(this);
+                  t.setText(text);
+                  t.setTextColor(0xFFE0E0E0);
+                  t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                  t.setSingleLine(true);
+                  t.setGravity(Gravity.CENTER_VERTICAL);
+                  return t;
+              }
+
+              private SeekBar seek(int max, int color) {
+                  SeekBar s = new SeekBar(this);
+                  s.setMax(max);
+                  s.setPadding(dp(10), 0, dp(10), 0);
+                  s.setThumbTintList(ColorStateList.valueOf(color));
+                  s.setProgressTintList(ColorStateList.valueOf(color));
+                  s.setProgressBackgroundTintList(ColorStateList.valueOf(0x66FFFFFF));
+                  return s;
+              }
+
+              private LinearLayout.LayoutParams ll(int w, int h, int top) {
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                          w < 0 ? w : dp(w), h < 0 ? h : dp(h));
+                  p.topMargin = dp(top);
+                  return p;
+              }
+
+              // ---------------------------------------------------------------- построение окон
+
+              private void buildAll() {
+                  destroyAll();
+                  clampScale();
+
+                  // 1. круг
+                  ring = new RingView(this);
+                  int rs = ringSizePx();
+                  ringLp = newLp(rs, rs, false);
+                  ringLp.x = Math.round(ringFx * screenW - rs / 2f);
+                  ringLp.y = Math.round(ringFy * screenH - rs / 2f);
+                  clampLp(ringLp);
+                  ring.setOnTouchListener(new DragListener(ring, ringLp, new Runnable() {
+                      @Override
+                      public void run() {
+                          ringFx = (ringLp.x + ringLp.width / 2f) / screenW;
+                          ringFy = (ringLp.y + ringLp.height / 2f) / screenH;
+                          savePrefs();
+                      }
+                  }, null));
+                  ring.setVisibility(ringVisible ? View.VISIBLE : View.INVISIBLE);
+                  addWin(ring, ringLp);
+                  ringAdded = true;
+
+                  // 2. меню
+                  panelContent = createPanelContent();
+                  panelRoot = new FrameLayout(this);
+                  panelRoot.addView(panelContent, new FrameLayout.LayoutParams(dp(BASE_W), dp(BASE_H)));
+                  panelContent.setPivotX(0);
+                  panelContent.setPivotY(0);
+                  panelContent.setScaleX(scale);
+                  panelContent.setScaleY(scale);
+                  panelLp = newLp(Math.round(dp(BASE_W) * scale), Math.round(dp(BASE_H) * scale), true);
+                  panelLp.x = Math.round(posFx * screenW);
+                  panelLp.y = Math.round(posFy * screenH);
+                  clampLp(panelLp);
+
+                  // 3. свёрнутая кнопка
+                  bubble = new TextView(this);
+                  bubble.setText("🌀");
+                  bubble.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
+                  bubble.setGravity(Gravity.CENTER);
+                  bubbleLp = newLp(dp(52), dp(52), true);
+                  bubbleLp.x = panelLp.x;
+                  bubbleLp.y = panelLp.y;
+                  clampLp(bubbleLp);
+                  bubble.setOnTouchListener(new DragListener(bubble, bubbleLp, new Runnable() {
+                      @Override
+                      public void run() {
+                          posFx = bubbleLp.x / (float) screenW;
+                          posFy = bubbleLp.y / (float) screenH;
+                          savePrefs();
+                      }
+                  }, new TapHandler() {
+                      @Override
+                      public void onTap(long pressMs) {
+                          if (pressMs >= 500) toggleSpin();   // долгое нажатие = старт/стоп
+                          else showPanel();                   // короткое = открыть меню
+                      }
+                  }));
+
+                  refreshUi();
+                  if (panelVisible) showPanel();
+                  else showBubble();
+              }
+
+              private void destroyAll() {
+                  spinning = false;
+                  if (panelAdded && panelRoot != null) removeWin(panelRoot);
+                  if (bubbleAdded && bubble != null) removeWin(bubble);
+                  if (ringAdded && ring != null) removeWin(ring);
+                  panelAdded = bubbleAdded = ringAdded = false;
+              }
+
+              private FrameLayout createPanelContent() {
+                  FrameLayout box = new FrameLayout(this);
+                  box.setBackground(roundBg(0xF2202028, 18, 0x44FFFFFF));
+
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  col.setPadding(dp(12), dp(6), dp(12), dp(6));
+                  box.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+                  // заголовок (за него двигают меню) + кнопка "свернуть"
+                  LinearLayout titleRow = new LinearLayout(this);
+                  titleRow.setOrientation(LinearLayout.HORIZONTAL);
+                  titleRow.setGravity(Gravity.CENTER_VERTICAL);
+                  col.addView(titleRow, ll(-1, 40, 0));
+
+                  TextView title = new TextView(this);
+                  title.setText("🌀  Авто спинер");
+                  title.setTextColor(Color.WHITE);
+                  title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                  title.setTypeface(null, Typeface.BOLD);
+                  title.setGravity(Gravity.CENTER_VERTICAL);
+                  title.setPadding(dp(10), 0, 0, 0);
+                  title.setBackground(roundBg(0x22FFFFFF, 10, 0));
+                  title.setOnTouchListener(new DragListener(null, null, null, null));
+                  LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -1, 1f);
+                  titleRow.addView(title, tlp);
+
+                  TextView minBtn = btn("—", 0xFF455A64);
+                  minBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+                  LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(40), -1);
+                  mlp.leftMargin = dp(6);
+                  titleRow.addView(minBtn, mlp);
+                  minBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          showBubble();
+                      }
+                  });
+
+                  // СТАРТ / СТОП
+                  startBtn = btn("▶  СТАРТ", 0xFF2E7D32);
+                  startBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+                  setBg(startBtn, 0xFF2E7D32, 12);
+                  col.addView(startBtn, ll(-1, 52, 6));
+                  startBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          toggleSpin();
+                      }
+                  });
+
+                  // скорость
+                  speedLabel = label("");
+                  col.addView(speedLabel, ll(-1, 20, 6));
+                  speedBar = seek(290, 0xFF40C4FF);
+                  speedBar.setProgress(Math.round((speedRps - 1f) * 10f));
+                  col.addView(speedBar, ll(-1, 32, 0));
+                  speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                          if (!fromUser) return;
+                          speedRps = 1f + p / 10f;
+                          refreshUi();
+                      }
+
+                      @Override
+                      public void onStartTrackingTouch(SeekBar s) {
+                      }
+
+                      @Override
+                      public void onStopTrackingTouch(SeekBar s) {
+                          savePrefs();
+                      }
+                  });
+
+                  // размер круга
+                  radiusLabel = label("");
+                  col.addView(radiusLabel, ll(-1, 20, 4));
+                  radiusBar = seek(157, 0xFFFFC107);
+                  radiusBar.setProgress(radiusDp - 3);
+                  col.addView(radiusBar, ll(-1, 32, 0));
+                  radiusBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                          if (!fromUser) return;
+                          radiusDp = 3 + p;
+                          resizeRing();
+                          refreshUi();
+                      }
+
+                      @Override
+                      public void onStartTrackingTouch(SeekBar s) {
+                      }
+
+                      @Override
+                      public void onStopTrackingTouch(SeekBar s) {
+                          savePrefs();
+                      }
+                  });
+
+                  // ряд 1: двигать круг / направление
+                  LinearLayout row1 = new LinearLayout(this);
+                  row1.setOrientation(LinearLayout.HORIZONTAL);
+                  col.addView(row1, ll(-1, 38, 8));
+                  moveBtn = btn("Двигать круг", 0xFF3F51B5);
+                  dirBtn = btn("", 0xFF3F51B5);
+                  addPair(row1, moveBtn, dirBtn);
+                  moveBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          if (spinning) {
+                              Toast.makeText(SpinnerService.this, "Сначала нажми СТОП",
+                                      Toast.LENGTH_SHORT).show();
+                              return;
+                          }
+                          setRingEditing(!ringEditing);
+                      }
+                  });
+                  dirBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          clockwise = !clockwise;
+                          savePrefs();
+                          refreshUi();
+                      }
+                  });
+
+                  // ряд 2: показать/скрыть круг / выход
+                  LinearLayout row2 = new LinearLayout(this);
+                  row2.setOrientation(LinearLayout.HORIZONTAL);
+                  col.addView(row2, ll(-1, 38, 6));
+                  visBtn = btn("", 0xFF3F51B5);
+                  TextView exitBtn = btn("Выключить", 0xFF8E2424);
+                  addPair(row2, visBtn, exitBtn);
+                  visBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          ringVisible = !ringVisible;
+                          if (!ringVisible) setRingEditing(false);
+                          ring.setVisibility(ringVisible ? View.VISIBLE : View.INVISIBLE);
+                          savePrefs();
+                          refreshUi();
+                      }
+                  });
+                  exitBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          stopSpin();
+                          destroyAll();
+                          disableSelf();
+                      }
+                  });
+
+                  // подсказка + уголок для изменения размера
+                  TextView hint = new TextView(this);
+                  hint.setText("Заголовок — двигать меню\n◢ — менять размер меню");
+                  hint.setTextColor(0x99FFFFFF);
+                  hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
+                  FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(dp(190), -2);
+                  hlp.gravity = Gravity.BOTTOM | Gravity.START;
+                  hlp.leftMargin = dp(14);
+                  hlp.bottomMargin = dp(8);
+                  box.addView(hint, hlp);
+
+                  TextView handle = new TextView(this);
+                  handle.setText("◢");
+                  handle.setTextColor(Color.WHITE);
+                  handle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+                  handle.setGravity(Gravity.CENTER);
+                  handle.setBackground(roundBg(0x44FFFFFF, 8, 0));
+                  FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(dp(36), dp(32));
+                  hl.gravity = Gravity.BOTTOM | Gravity.END;
+                  hl.rightMargin = dp(6);
+                  hl.bottomMargin = dp(6);
+                  box.addView(handle, hl);
+                  handle.setOnTouchListener(new View.OnTouchListener() {
+                      float sx, sy, s0;
+
+                      @Override
+                      public boolean onTouch(View v, MotionEvent e) {
+                          switch (e.getActionMasked()) {
+                              case MotionEvent.ACTION_DOWN:
+                                  sx = e.getRawX();
+                                  sy = e.getRawY();
+                                  s0 = scale;
+                                  return true;
+                              case MotionEvent.ACTION_MOVE: {
+                                  float dx = e.getRawX() - sx;
+                                  float dy = e.getRawY() - sy;
+                                  float ns = s0 + (dx / dp(BASE_W) + dy / dp(BASE_H)) / 2f;
+                                  setPanelScale(ns);
+                                  return true;
+                              }
+                              case MotionEvent.ACTION_UP:
+                              case MotionEvent.ACTION_CANCEL:
+                                  savePrefs();
+                                  return true;
+                          }
+                          return false;
+                      }
+                  });
+
+                  return box;
+              }
+
+              private void addPair(LinearLayout row, View a, View b) {
+                  LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, -1, 1f);
+                  p1.rightMargin = dp(3);
+                  LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, -1, 1f);
+                  p2.leftMargin = dp(3);
+                  row.addView(a, p1);
+                  row.addView(b, p2);
+              }
+
+              // ---------------------------------------------------------------- показ/скрытие
+
+              private void showPanel() {
+                  panelVisible = true;
+                  if (bubbleAdded) {
+                      panelLp.x = bubbleLp.x;
+                      panelLp.y = bubbleLp.y;
+                      clampLp(panelLp);
+                      removeWin(bubble);
+                      bubbleAdded = false;
+                  }
+                  if (!panelAdded) {
+                      addWin(panelRoot, panelLp);
+                      panelAdded = true;
+                  }
+                  savePrefs();
+              }
+
+              private void showBubble() {
+                  panelVisible = false;
+                  if (panelAdded) {
+                      bubbleLp.x = panelLp.x;
+                      bubbleLp.y = panelLp.y;
+                      clampLp(bubbleLp);
+                      removeWin(panelRoot);
+                      panelAdded = false;
+                  }
+                  if (!bubbleAdded) {
+                      addWin(bubble, bubbleLp);
+                      bubbleAdded = true;
+                  }
+                  savePrefs();
+              }
+
+              private void setPanelScale(float s) {
+                  scale = s;
+                  clampScale();
+                  panelContent.setScaleX(scale);
+                  panelContent.setScaleY(scale);
+                  panelLp.width = Math.round(dp(BASE_W) * scale);
+                  panelLp.height = Math.round(dp(BASE_H) * scale);
+                  clampLp(panelLp);
+                  if (panelAdded) updateWin(panelRoot, panelLp);
+              }
+
+              private void applyPositions() {
+                  clampScale();
+                  panelContent.setScaleX(scale);
+                  panelContent.setScaleY(scale);
+                  panelLp.width = Math.round(dp(BASE_W) * scale);
+                  panelLp.height = Math.round(dp(BASE_H) * scale);
+                  panelLp.x = Math.round(posFx * screenW);
+                  panelLp.y = Math.round(posFy * screenH);
+                  clampLp(panelLp);
+                  bubbleLp.x = panelLp.x;
+                  bubbleLp.y = panelLp.y;
+                  clampLp(bubbleLp);
+                  int rs = ringSizePx();
+                  ringLp.width = rs;
+                  ringLp.height = rs;
+                  ringLp.x = Math.round(ringFx * screenW - rs / 2f);
+                  ringLp.y = Math.round(ringFy * screenH - rs / 2f);
+                  clampLp(ringLp);
+                  if (panelAdded) updateWin(panelRoot, panelLp);
+                  if (bubbleAdded) updateWin(bubble, bubbleLp);
+                  if (ringAdded) updateWin(ring, ringLp);
+              }
+
+              // ---------------------------------------------------------------- круг на экране
+
+              private void resizeRing() {
+                  float cx = ringLp.x + ringLp.width / 2f;
+                  float cy = ringLp.y + ringLp.height / 2f;
+                  int size = ringSizePx();
+                  ringLp.width = size;
+                  ringLp.height = size;
+                  ringLp.x = Math.round(cx - size / 2f);
+                  ringLp.y = Math.round(cy - size / 2f);
+                  clampLp(ringLp);
+                  ringFx = (ringLp.x + ringLp.width / 2f) / screenW;
+                  ringFy = (ringLp.y + ringLp.height / 2f) / screenH;
+                  if (ringAdded) updateWin(ring, ringLp);
+                  ring.invalidate();
+              }
+
+              private void setRingEditing(boolean on) {
+                  ringEditing = on;
+                  if (on && !ringVisible) {
+                      ringVisible = true;
+                      ring.setVisibility(View.VISIBLE);
+                  }
+                  if (on) {
+                      ringLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                  } else {
+                      ringLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                  }
+                  if (ringAdded) updateWin(ring, ringLp);
+                  refreshUi();
+              }
+
+              // ---------------------------------------------------------------- вращение
+
+              private void toggleSpin() {
+                  if (spinning) stopSpin();
+                  else startSpin();
+              }
+
+              private void startSpin() {
+                  if (spinning) return;
+                  if (ringEditing) setRingEditing(false);
+                  spinning = true;
+                  if (gestureActive) {
+                      // стоп уже был нажат, но палец ещё не отпущен
+                      if (lifting) restartAfterLift = true;
+                      refreshUi();
+                      return;
+                  }
+                  beginChain();
+                  refreshUi();
+              }
+
+              private void stopSpin() {
+                  if (!spinning) return;
+                  spinning = false;
+                  restartAfterLift = false;
+                  refreshUi();
+                  // палец отпустится, когда закончится текущий кусок (до ~1 сек)
+              }
+
+              private void failSpin() {
+                  gestureActive = false;
+                  lifting = false;
+                  spinning = false;
+                  restartAfterLift = false;
+                  refreshUi();
+                  Toast.makeText(this, "Не удалось отправить касание. Проверь, что служба включена.",
+                          Toast.LENGTH_LONG).show();
+              }
+
+              private void beginChain() {
+                  int[] loc = new int[2];
+                  ring.getLocationOnScreen(loc);
+                  float cx, cy;
+                  if (ring.getWidth() > 0) {
+                      cx = loc[0] + ring.getWidth() / 2f;
+                      cy = loc[1] + ring.getHeight() / 2f;
+                  } else {
+                      cx = ringLp.x + ringLp.width / 2f;
+                      cy = ringLp.y + ringLp.height / 2f;
+                  }
+                  curCx = cx;
+                  curCy = cy;
+                  float r = dp(radiusDp);
+                  // касание в центре, потом выход на край круга
+                  Path p = new Path();
+                  p.moveTo(cx, cy);
+                  p.lineTo(cx + r, cy);
+                  endX = cx + r;
+                  endY = cy;
+                  try {
+                      GestureDescription.StrokeDescription s =
+                              new GestureDescription.StrokeDescription(p, 0, 80, true);
+                      gestureActive = true;
+                      lifting = false;
+                      dispatch(s);
+                  } catch (Exception e) {
+                      failSpin();
+                  }
+              }
+
+              private GestureDescription.StrokeDescription nextChunk(
+                      GestureDescription.StrokeDescription prev) {
+                  float r = dp(radiusDp);
+                  float period = 1000f / speedRps;                    // мс на один оборот
+                  int revs = Math.max(1, Math.round(600f / period));  // кусок ~0.6 сек
+                  long dur = Math.max(30L, Math.round(revs * period));
+                  final int n = 36;                                   // точек на оборот
+                  float startX = curCx + r;
+                  float startY = curCy;
+                  Path p = new Path();
+                  p.moveTo(endX, endY);
+                  if (Math.abs(endX - startX) > 0.5f || Math.abs(endY - startY) > 0.5f) {
+                      p.lineTo(startX, startY); // радиус поменяли на ходу
+                  }
+                  int total = revs * n;
+                  for (int i = 1; i <= total; i++) {
+                      double a = 2 * Math.PI * i / n;
+                      float x = curCx + (float) (r * Math.cos(a));
+                      float y = curCy + (float) ((clockwise ? 1 : -1) * r * Math.sin(a));
+                      if (i == total) {
+                          x = startX;
+                          y = startY;
+                      }
+                      p.lineTo(x, y);
+                  }
+                  endX = startX;
+                  endY = startY;
+                  return prev.continueStroke(p, 0, dur, true);
+              }
+
+              private GestureDescription.StrokeDescription liftStroke(
+                      GestureDescription.StrokeDescription prev) {
+                  Path p = new Path();
+                  p.moveTo(endX, endY);
+                  return prev.continueStroke(p, 0, 20, false);
+              }
+
+              private void dispatch(final GestureDescription.StrokeDescription s) {
+                  GestureDescription g = new GestureDescription.Builder().addStroke(s).build();
+                  boolean ok = dispatchGesture(g, new GestureResultCallback() {
+                      @Override
+                      public void onCompleted(GestureDescription d) {
+                          onGesture(s, true);
+                      }
+
+                      @Override
+                      public void onCancelled(GestureDescription d) {
+                          onGesture(s, false);
+                      }
+                  }, main);
+                  if (!ok) failSpin();
+              }
+
+              private void onGesture(GestureDescription.StrokeDescription done, boolean completed) {
+                  if (!gestureActive) return;
+                  if (lifting) {
+                      gestureActive = false;
+                      lifting = false;
+                      if (restartAfterLift) {
+                          restartAfterLift = false;
+                          if (spinning) beginChain();
+                      }
+                      refreshUi();
+                      return;
+                  }
+                  if (!completed) {
+                      gestureActive = false;
+                      spinning = false;
+                      restartAfterLift = false;
+                      refreshUi();
+                      return;
+                  }
+                  try {
+                      if (spinning) {
+                          dispatch(nextChunk(done));
+                      } else {
+                          lifting = true;
+                          dispatch(liftStroke(done));
+                      }
+                  } catch (Exception e) {
+                      failSpin();
+                  }
+              }
+
+              // ---------------------------------------------------------------- обновление интерфейса
+
+              private void refreshUi() {
+                  if (startBtn == null) return;
+                  startBtn.setText(spinning ? "■  СТОП" : "▶  СТАРТ");
+                  setBg(startBtn, spinning ? 0xFFD32F2F : 0xFF2E7D32, 12);
+                  speedLabel.setText(String.format(Locale.US, "Скорость: %.1f об/сек", speedRps));
+                  radiusLabel.setText("Размер круга: " + radiusDp);
+                  dirBtn.setText(clockwise ? "Вращение: ↻" : "Вращение: ↺");
+                  moveBtn.setText(ringEditing ? "✓ Готово" : "Двигать круг");
+                  setBg(moveBtn, ringEditing ? 0xFFF9A825 : 0xFF3F51B5, 10);
+                  moveBtn.setTextColor(ringEditing ? Color.BLACK : Color.WHITE);
+                  visBtn.setText(ringVisible ? "Круг: виден" : "Круг: скрыт");
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setShape(GradientDrawable.OVAL);
+                  bg.setColor(spinning ? 0xFF2E7D32 : 0xFF3F51B5);
+                  bg.setStroke(dp(2), 0xAAFFFFFF);
+                  bubble.setBackground(bg);
+                  if (ring != null) ring.setState(spinning, ringEditing);
+              }
+
+              // ---------------------------------------------------------------- перетаскивание окон
+
+              interface TapHandler {
+                  void onTap(long pressMs);
+              }
+
+              private class DragListener implements View.OnTouchListener {
+                  private final View win;
+                  private final WindowManager.LayoutParams lp;
+                  private final Runnable onEnd;
+                  private final TapHandler tap;
+                  private float sx, sy;
+                  private int ox, oy;
+                  private boolean moved;
+                  private long downT;
+
+                  DragListener(View win, WindowManager.LayoutParams lp, Runnable onEnd, TapHandler tap) {
+                      this.win = win;
+                      this.lp = lp;
+                      this.onEnd = onEnd;
+                      this.tap = tap;
+                  }
+
+                  private WindowManager.LayoutParams target() {
+                      // заголовок меню двигает окно меню (оно создаётся позже заголовка)
+                      if (lp != null) return lp;
+                      return panelLp;
+                  }
+
+                  private View targetView() {
+                      if (lp != null) return win;
+                      return panelRoot;
+                  }
+
+                  @Override
+                  public boolean onTouch(View v, MotionEvent e) {
+                      WindowManager.LayoutParams t = target();
+                      switch (e.getActionMasked()) {
+                          case MotionEvent.ACTION_DOWN:
+                              sx = e.getRawX();
+                              sy = e.getRawY();
+                              ox = t.x;
+                              oy = t.y;
+                              moved = false;
+                              downT = e.getEventTime();
+                              return true;
+                          case MotionEvent.ACTION_MOVE: {
+                              float dx = e.getRawX() - sx;
+                              float dy = e.getRawY() - sy;
+                              if (!moved && Math.hypot(dx, dy) < dp(8)) return true;
+                              moved = true;
+                              t.x = ox + Math.round(dx);
+                              t.y = oy + Math.round(dy);
+                              clampLp(t);
+                              updateWin(targetView(), t);
+                              return true;
+                          }
+                          case MotionEvent.ACTION_UP:
+                              if (!moved) {
+                                  if (tap != null) tap.onTap(e.getEventTime() - downT);
+                              } else {
+                                  finish(t);
+                              }
+                              return true;
+                          case MotionEvent.ACTION_CANCEL:
+                              if (moved) finish(t);
+                              return true;
+                      }
+                      return false;
+                  }
+
+                  private void finish(WindowManager.LayoutParams t) {
+                      if (lp == null) { // это меню
+                          posFx = t.x / (float) screenW;
+                          posFy = t.y / (float) screenH;
+                          savePrefs();
+                      } else if (onEnd != null) {
+                          onEnd.run();
+                      }
+                  }
+              }
+
+              // ---------------------------------------------------------------- рисунок круга
+
+              private class RingView extends View {
+                  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private boolean running, editing;
+
+                  RingView(Context c) {
+                      super(c);
+                  }
+
+                  void setState(boolean r, boolean e) {
+                      running = r;
+                      editing = e;
+                      invalidate();
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas c) {
+                      float cx = getWidth() / 2f;
+                      float cy = getHeight() / 2f;
+                      float r = dp(radiusDp);
+                      int color = running ? 0xFF00E676 : (editing ? 0xFFFFC107 : 0xFF40C4FF);
+
+                      paint.setStyle(Paint.Style.FILL);
+                      paint.setColor(color);
+                      paint.setAlpha(editing ? 0x40 : 0x1C);
+                      c.drawCircle(cx, cy, r, paint);
+
+                      paint.setStyle(Paint.Style.STROKE);
+                      paint.setStrokeWidth(dp(3));
+                      paint.setColor(color);
+                      paint.setAlpha(editing ? 0xFF : 0xCC);
+                      c.drawCircle(cx, cy, r, paint);
+
+                      paint.setStrokeWidth(dp(2));
+                      float k = dp(9);
+                      c.drawLine(cx - k, cy, cx + k, cy, paint);
+                      c.drawLine(cx, cy - k, cx, cy + k, paint);
+                      paint.setStyle(Paint.Style.FILL);
+                      c.drawCircle(cx, cy, dp(3.5f), paint);
+                  }
+              }
           }
-          EOF
+          __EOF__
 
-      - name: Build
-        run: gradle :app:assembleDebug --no-daemon
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk AutoSpinner.apk
+
+      - name: Save APK as artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: random-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: AutoSpinner-apk
+          path: AutoSpinner.apk
+
+      - name: Publish release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Auto Spinner build ${{ github.run_number }}
+          files: AutoSpinner.apk
