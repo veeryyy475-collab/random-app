@@ -349,7 +349,7 @@ jobs:
 
               // Базовый размер меню в dp (потом масштабируется)
               private static final int BASE_W = 270;
-              private static final int BASE_H = 352;
+              private static final int BASE_H = 396;
               private static final float MIN_SCALE = 0.5f;
               private static final int RING_PAD = 14; // запас вокруг круга, dp
 
@@ -370,13 +370,15 @@ jobs:
               private boolean panelAdded, bubbleAdded, ringAdded;
 
               // элементы меню
-              private TextView startBtn, speedLabel, radiusLabel, dirBtn, moveBtn, visBtn;
+              private TextView startBtn, speedLabel, radiusLabel, dirBtn, moveBtn, visBtn, shapeBtn;
               private SeekBar speedBar, radiusBar;
 
               // настройки (сохраняются)
               private float scale = 0.8f;
-              private float speedRps = 12f;     // оборотов в секунду
-              private int radiusDp = 20;        // радиус круга
+              private float speedRps = 3f;      // оборотов в секунду
+              private int radiusDp = 30;        // радиус круга
+              private boolean funnel = true;    // воронка: спираль внутрь и наружу
+              private double angRad = 0, fPhase = 0;
               private boolean clockwise = true;
               private boolean ringVisible = true;
               private boolean panelVisible = true;
@@ -456,9 +458,10 @@ jobs:
 
               private void loadPrefs() {
                   scale = prefs.getFloat("scale", 0.8f);
-                  speedRps = prefs.getFloat("speed", 12f);
-                  radiusDp = prefs.getInt("radius", 20);
+                  speedRps = prefs.getFloat("speed4", 3f);
+                  radiusDp = prefs.getInt("radius4", 30);
                   clockwise = prefs.getBoolean("cw", true);
+                  funnel = prefs.getBoolean("funnel4", true);
                   ringVisible = prefs.getBoolean("ringVis", true);
                   panelVisible = prefs.getBoolean("panelVis", true);
                   posFx = prefs.getFloat("posFx", 0.35f);
@@ -474,8 +477,9 @@ jobs:
               private void savePrefs() {
                   prefs.edit()
                           .putFloat("scale", scale)
-                          .putFloat("speed", speedRps)
-                          .putInt("radius", radiusDp)
+                          .putFloat("speed4", speedRps)
+                          .putInt("radius4", radiusDp)
+                          .putBoolean("funnel4", funnel)
                           .putBoolean("cw", clockwise)
                           .putBoolean("ringVis", ringVisible)
                           .putBoolean("panelVis", panelVisible)
@@ -846,6 +850,22 @@ jobs:
                       }
                   });
 
+                  // ряд 3: форма движения (круг / воронка)
+                  LinearLayout row3 = new LinearLayout(this);
+                  row3.setOrientation(LinearLayout.HORIZONTAL);
+                  col.addView(row3, ll(-1, 38, 6));
+                  shapeBtn = btn("", 0xFF3F51B5);
+                  row3.addView(shapeBtn, new LinearLayout.LayoutParams(-1, -1));
+                  shapeBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          funnel = !funnel;
+                          savePrefs();
+                          refreshUi();
+                          if (ring != null) ring.invalidate();
+                      }
+                  });
+
                   // подсказка + уголок для изменения размера
                   TextView hint = new TextView(this);
                   hint.setText("Заголовок — двигать меню\n◢ — менять размер меню");
@@ -1059,6 +1079,8 @@ jobs:
                   }
                   curCx = cx;
                   curCy = cy;
+                  angRad = 0;
+                  fPhase = 0;
                   float r = dp(radiusDp);
                   // касание в центре, потом выход на край круга
                   Path p = new Path();
@@ -1079,31 +1101,33 @@ jobs:
 
               private GestureDescription.StrokeDescription nextChunk(
                       GestureDescription.StrokeDescription prev) {
-                  float r = dp(radiusDp);
+                  float rOut = dp(radiusDp);
                   float period = 1000f / speedRps;                    // мс на один оборот
                   int revs = Math.max(1, Math.round(600f / period));  // кусок ~0.6 сек
                   long dur = Math.max(30L, Math.round(revs * period));
                   final int n = 36;                                   // точек на оборот
-                  float startX = curCx + r;
-                  float startY = curCy;
+                  final double stepA = 2 * Math.PI / n * (clockwise ? 1 : -1);
+                  final double stepF = 1.0 / (4.0 * n);               // 2 оборота внутрь, 2 наружу
                   Path p = new Path();
                   p.moveTo(endX, endY);
-                  if (Math.abs(endX - startX) > 0.5f || Math.abs(endY - startY) > 0.5f) {
-                      p.lineTo(startX, startY); // радиус поменяли на ходу
-                  }
+                  float lastX = endX;
+                  float lastY = endY;
                   int total = revs * n;
-                  for (int i = 1; i <= total; i++) {
-                      double a = 2 * Math.PI * i / n;
-                      float x = curCx + (float) (r * Math.cos(a));
-                      float y = curCy + (float) ((clockwise ? 1 : -1) * r * Math.sin(a));
-                      if (i == total) {
-                          x = startX;
-                          y = startY;
+                  for (int i = 0; i < total; i++) {
+                      angRad += stepA;
+                      float r = rOut;
+                      if (funnel) {
+                          fPhase += stepF;
+                          if (fPhase >= 1.0) fPhase -= 1.0;
+                          double u = fPhase < 0.5 ? fPhase * 2 : (1 - fPhase) * 2; // 0 -> 1 -> 0
+                          r = (float) (rOut * (1 - u * 0.85));
                       }
-                      p.lineTo(x, y);
+                      lastX = curCx + (float) (r * Math.cos(angRad));
+                      lastY = curCy + (float) (r * Math.sin(angRad));
+                      p.lineTo(lastX, lastY);
                   }
-                  endX = startX;
-                  endY = startY;
+                  endX = lastX;
+                  endY = lastY;
                   return prev.continueStroke(p, 0, dur, true);
               }
 
@@ -1174,6 +1198,7 @@ jobs:
                   setBg(moveBtn, ringEditing ? 0xFFF9A825 : 0xFF3F51B5, 10);
                   moveBtn.setTextColor(ringEditing ? Color.BLACK : Color.WHITE);
                   visBtn.setText(ringVisible ? "Круг: виден" : "Круг: скрыт");
+                  shapeBtn.setText(funnel ? "Форма: воронка (внутрь)" : "Форма: ровный круг");
                   GradientDrawable bg = new GradientDrawable();
                   bg.setShape(GradientDrawable.OVAL);
                   bg.setColor(spinning ? 0xFF2E7D32 : 0xFF3F51B5);
@@ -1298,7 +1323,14 @@ jobs:
                       paint.setAlpha(editing ? 0xFF : 0xCC);
                       c.drawCircle(cx, cy, r, paint);
 
+                      if (funnel) {
+                          paint.setStrokeWidth(dp(1.5f));
+                          paint.setAlpha(0x88);
+                          c.drawCircle(cx, cy, r * 0.15f, paint);
+                      }
+
                       paint.setStrokeWidth(dp(2));
+                      paint.setAlpha(editing ? 0xFF : 0xCC);
                       float k = dp(9);
                       c.drawLine(cx - k, cy, cx + k, cy, paint);
                       c.drawLine(cx, cy - k, cx, cy + k, paint);
